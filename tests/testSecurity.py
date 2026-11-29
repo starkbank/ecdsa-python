@@ -1,6 +1,7 @@
 from unittest.case import TestCase
 from hashlib import sha256, sha512
 from ellipticcurve import Ecdsa, PrivateKey, PublicKey, Signature
+from ellipticcurve import publicKey as publicKeyModule
 from ellipticcurve.curve import secp256k1, prime256v1, CurveFp
 from ellipticcurve.point import Point
 from ellipticcurve.math import Math
@@ -136,24 +137,32 @@ class PublicKeyValidationTest(TestCase):
         self.assertEqual((key.point.x, key.point.y), (double.x, double.y))
 
     def testFromStringSkipsSubgroupMultiplyOnBuiltinCurves(self):
-        self.assertFalse(CurveFp(A=0, B=4, P=19, N=7, Gx=1, Gy=9, name="toy19", oid=[1, 2, 3, 4, 5]).cofactorIsOne)
-        originalMultiply = Math.multiply
+        toy = CurveFp(A=0, B=4, P=19, N=7, Gx=1, Gy=9, name="toy19", oid=[1, 2, 3, 4, 5])
+        self.assertFalse(toy.cofactorIsOne)
+        originalMultiply = publicKeyModule._multiplyPublic
         calls = []
 
         def countingMultiply(*args, **kwargs):
             calls.append(1)
             return originalMultiply(*args, **kwargs)
 
-        Math.multiply = countingMultiply
+        publicKeyModule._multiplyPublic = countingMultiply
         try:
             for curve in [secp256k1, prime256v1]:
                 self.assertTrue(curve.cofactorIsOne)
                 baseLength = 2 * curve.length()
                 generator = hexFromInt(curve.G.x).zfill(baseLength) + hexFromInt(curve.G.y).zfill(baseLength)
                 PublicKey.fromString(generator, curve=curve)
+            self.assertEqual(calls, [])
+            # the counter does observe the real thing: a cofactor-3 curve runs it
+            toyBaseLength = 2 * toy.length()
+            PublicKey.fromString(
+                hexFromInt(1).zfill(toyBaseLength) + hexFromInt(9).zfill(toyBaseLength),
+                curve=toy,
+            )
+            self.assertEqual(calls, [1])
         finally:
-            Math.multiply = originalMultiply
-        self.assertEqual(calls, [])
+            publicKeyModule._multiplyPublic = originalMultiply
 
 
 class ForgeryAttemptTest(TestCase):
