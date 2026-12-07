@@ -27,7 +27,15 @@ pip install starkbank-ecdsa
 
 ### Curves
 
-We currently support `secp256k1` and `prime256v1` (P-256), but you can add more curves to the project. You just need to use the curve.add() function.
+We currently support the following curves, but you can add more curves to the project. You just need to use the curve.add() function.
+
+| Curve        | NIST name | Default hash |
+|--------------|-----------|--------------|
+| `secp256k1`  |           | SHA-256      |
+| `prime256v1` | P-256     | SHA-256      |
+| `secp384r1`  | P-384     | SHA-384      |
+
+An explicit `hashfunc` passed to `Ecdsa.sign()` or `Ecdsa.verify()` always wins over the default.
 
 ### Speed
 
