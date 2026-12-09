@@ -13,7 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
-
+### Fixed
+- PrivateKey(secret=0) now raises instead of silently generating a random key
 
 ## [2.3.1] - 2026-04-23
 ### Fixed
