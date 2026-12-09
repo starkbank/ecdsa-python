@@ -59,19 +59,11 @@ How to sign a json message for [Stark Bank]:
 from json import dumps
 from ellipticcurve.ecdsa import Ecdsa
 from ellipticcurve.privateKey import PrivateKey
+from ellipticcurve.utils.file import File
 
 
-# Generate privateKey from PEM string
-privateKey = PrivateKey.fromPem("""
-    -----BEGIN EC PARAMETERS-----
-    BgUrgQQACg==
-    -----END EC PARAMETERS-----
-    -----BEGIN EC PRIVATE KEY-----
-    MHQCAQEEIODvZuS34wFbt0X53+P5EnSj6tMjfVK01dD1dgDH02RzoAcGBSuBBAAK
-    oUQDQgAE/nvHu/SQQaos9TUljQsUuKI15Zr5SabPrbwtbfT/408rkVVzq8vAisbB
-    RmpeRREXj5aog/Mq8RrdYy75W9q/Ig==
-    -----END EC PRIVATE KEY-----
-""")
+# Read the private key you registered with Stark Bank from its PEM file
+privateKey = PrivateKey.fromPem(File.read("privateKey.pem"))
 
 # Create message from json
 message = dumps({
