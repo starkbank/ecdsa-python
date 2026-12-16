@@ -1,9 +1,11 @@
 from os.path import dirname, join
+from contextlib import contextmanager
 from hashlib import sha256, sha384, sha512
 from unittest.case import TestCase
 from ellipticcurve import Ecdsa, PrivateKey, PublicKey, Signature, File
 from ellipticcurve.curve import CurveFp, secp256k1, prime256v1, secp384r1, p384, getByOid
 from ellipticcurve.math import Math
+from ellipticcurve.utils.integer import RandomInteger
 from ellipticcurve.utils.binary import numberFromByteString, byteStringFromHex
 from ellipticcurve.utils.der import encodeConstructed, encodePrimitive, DerFieldType
 
@@ -14,8 +16,21 @@ RFC_UX = 0xEC3A4E415B4E19A4568618029F427FA5DA9A8BC4AE92E02E06AAE5286B300C64DEF8F
 RFC_UY = 0x8015D9B72D7D57244EA8EF9AC0C621896708A59367F9DFB9F54CA84B3F1C9DB1288B231C3AE0D4FE7344FD2533264720
 RFC_SAMPLE_R = 0x94EDBB92A5ECB8AAD4736E56C691916B3F88140666CE9FA73D64C4EA95AD133C81A648152E44ACF96E36DD1E80FABE46
 RFC_SAMPLE_S = 0x99EF4AEB15F178CEA1FE40DB2603138F130E740A19624526203B6351D0A3A94FA329C145786E679E7B82C71A38628AC8
+RFC_SAMPLE_K_SHA384 = 0x94ED910D1A099DAD3254E9242AE85ABDE4BA15168EAF0CA87A555FD56D10FBCA2907E3E83BA95368623B8C4686915CF9
+RFC_SAMPLE_K_SHA512 = 0x92FC3C7183A883E24216D1141F1A8976C5B0DD797DFA597E3D7B32198BD35331A4E966532593A52980D0E3AAA5E10EC3
 RFC_TEST_R = 0x8203B63D3C853E8D77227FB377BCF7B7B772E97892A80F36AB775D509D7A5FEB0542A7F0812998DA8F1DD3CA3CF023DB
 RFC_TEST_S = 0xDDD0760448D42D8A43AF45AF836FCE4DE8BE06B485E9B61B827C2F13173923E06A739F040649A667BF3B828246BAA5A5
+
+
+@contextmanager
+def noExtraEntropy():
+    # unittest.mock does not exist on Python 2.7, so the seam is swapped by hand
+    original = RandomInteger.__dict__["_extraEntropy"]
+    RandomInteger._extraEntropy = classmethod(lambda cls, orderByteLen: b"")
+    try:
+        yield
+    finally:
+        RandomInteger._extraEntropy = original
 
 
 def read(name, mode="r"):
@@ -78,6 +93,17 @@ class P384Test(TestCase):
             publicKey = privateKey.publicKey()
             self.assertTrue(Ecdsa.verify(message, Signature(r=r, s=s), publicKey, hashfunc=sha384))
             self.assertFalse(Ecdsa.verify(message, Signature(r=r, s=s + 1), publicKey, hashfunc=sha384))
+
+    def testRfc6979NonceSha384(self):
+        for hashfunc, expectedK in [(sha384, RFC_SAMPLE_K_SHA384), (sha512, RFC_SAMPLE_K_SHA512)]:
+            hashBytes = hashfunc(b"sample").digest()
+            with noExtraEntropy():
+                k = next(RandomInteger.rfc6979(hashBytes, RFC_X, secp384r1, hashfunc))
+            self.assertEqual(expectedK, k)
+        privateKey = PrivateKey(curve=secp384r1, secret=RFC_X)
+        with noExtraEntropy():
+            signature = Ecdsa.sign("sample", privateKey, hashfunc=sha384)
+        self.assertEqual(RFC_SAMPLE_R, signature.r)
 
     def testCompressedKey(self):
         compressed = self.publicKey.toCompressed()
