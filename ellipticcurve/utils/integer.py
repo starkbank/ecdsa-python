@@ -40,9 +40,7 @@ class RandomInteger:
         hashHex = hexFromInt(hashReduced).zfill(orderByteLen * 2)
         hashOctets = byteStringFromHex(hashHex)
 
-        extraEntropy = byteStringFromHex(
-            hexFromInt(cls.between(0, (1 << (orderByteLen * 8)) - 1)).zfill(orderByteLen * 2)
-        )
+        extraEntropy = cls._extraEntropy(orderByteLen)
 
         hLen = hashfunc().digest_size
         V = b'\x01' * hLen
@@ -66,3 +64,10 @@ class RandomInteger:
 
             K = hmacNew(K, V + b'\x00', hashfunc).digest()
             V = hmacNew(K, V, hashfunc).digest()
+
+    @classmethod
+    def _extraEntropy(cls, orderByteLen):
+        # Separate seam so tests can pin the nonce to plain RFC 6979 (empty entropy); production must never return empty entropy
+        return byteStringFromHex(
+            hexFromInt(cls.between(0, (1 << (orderByteLen * 8)) - 1)).zfill(orderByteLen * 2)
+        )

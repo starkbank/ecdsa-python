@@ -1,4 +1,4 @@
-from hashlib import sha256
+from hashlib import sha256, sha384
 from .signature import Signature
 from .math import Math
 from .utils.integer import RandomInteger
@@ -9,8 +9,9 @@ from .utils.compatibility import *
 class Ecdsa:
 
     @classmethod
-    def sign(cls, message, privateKey, hashfunc=sha256):
+    def sign(cls, message, privateKey, hashfunc=None):
         curve = privateKey.curve
+        hashfunc = hashfunc or _defaultHash(curve)
         byteMessage = hashfunc(toBytes(message)).digest()
         numberMessage = numberFromByteString(byteMessage, curve.nBitLength)
 
@@ -31,8 +32,9 @@ class Ecdsa:
         return Signature(r=r, s=s, recoveryId=recoveryId)
 
     @classmethod
-    def verify(cls, message, signature, publicKey, hashfunc=sha256):
+    def verify(cls, message, signature, publicKey, hashfunc=None):
         curve = publicKey.curve
+        hashfunc = hashfunc or _defaultHash(curve)
         byteMessage = hashfunc(toBytes(message)).digest()
         numberMessage = numberFromByteString(byteMessage, curve.nBitLength)
         r = signature.r
@@ -53,3 +55,9 @@ class Ecdsa:
         if v.isAtInfinity():
             return False
         return v.x % curve.N == r
+
+
+def _defaultHash(curve):
+    if curve.oid and tuple(curve.oid) == (1, 3, 132, 0, 34):
+        return sha384
+    return sha256
