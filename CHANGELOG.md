@@ -13,6 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+
+## [3.0.1] - 2026-12-17
 ### Fixed
 - Distribution name is starkbank_ecdsa again, so the source archive is named starkbank_ecdsa-<version>.tar.gz and PyPI accepts it with any setuptools version (3.0.0 shipped the wheel only)
 
