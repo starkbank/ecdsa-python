@@ -18,6 +18,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 ### Changed
 - A secp384r1 curve registered by the caller now signs and verifies with SHA-384 when no hash is given; pass SHA-256 explicitly to keep the previous default
 - Package name reverted to starkbank-ecdsa
+### Fixed
+- PublicKey.fromString subgroup check, which never rejected points outside the order-N subgroup on curves with cofactor > 1
 
 ## [2.3.1] - 2026-04-23
 ### Fixed
