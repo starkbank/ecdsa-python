@@ -14,6 +14,7 @@ starkbank-ecdsa includes the following security features:
 - **Low-S signature normalization**: Prevents signature malleability (BIP-62)
 - **Public key on-curve validation**: Blocks invalid-curve attacks during verification
 - **Montgomery ladder scalar multiplication**: Constant-operation point multiplication to mitigate timing side channels
+- **Blinded signature arithmetic**: The nonce inversion and the private key product in `sign` run on values scaled by a fresh random factor, to mitigate timing side channels on the nonce and the key
 - **Hash truncation**: Correctly handles hash functions larger than the curve order (e.g. SHA-512 with secp256k1)
 - **Extended Euclidean modular inverse**: Implemented in pure Python for portability (Python 2.7+ and 3.x); transparently uses the C-level `pow(x, -1, n)` fast path on CPython 3.8+ for a roughly order-of-magnitude speedup over Fermat's little theorem on 256-bit operands
 
