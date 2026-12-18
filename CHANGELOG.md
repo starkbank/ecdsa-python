@@ -13,6 +13,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 
 ## [Unreleased]
+### Changed
+- Ecdsa.sign blinds the nonce inversion and the private key product with a fresh random factor, to mitigate timing side channels on the nonce and the key
 
 ## [3.0.1] - 2026-12-17
 ### Fixed
