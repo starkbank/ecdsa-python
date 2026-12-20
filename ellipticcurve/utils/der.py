@@ -32,6 +32,8 @@ _hexTagToType = {
     "a1": DerFieldType.publicKeyPointContainer,
 }
 _typeToHexTag = {v: k for k, v in _hexTagToType.items()}
+_maxNestingDepth = 64
+_hexDigits = "0123456789abcdefABCDEF"
 
 
 def encodeConstructed(*encodedValues):
@@ -46,27 +48,41 @@ def encodePrimitive(tagType, value):
     return "{tag}{size}{value}".format(tag=_typeToHexTag[tagType], size=_generateLengthBytes(value), value=value)
 
 
-def parse(hexadecimal):
+def _validateHex(hexadecimal):
+    if len(hexadecimal) % 2 != 0:
+        raise Exception("DER input must be an even-length hexadecimal string")
+    for character in hexadecimal:
+        if character not in _hexDigits:
+            raise Exception("DER input must be an hexadecimal string")
+
+
+def parse(hexadecimal, _depth=0):
     if not hexadecimal:
         return []
-    typeByte, hexadecimal = hexadecimal[:2], hexadecimal[2:]
-    length, lengthBytes = _readLengthBytes(hexadecimal)
-    content, hexadecimal = hexadecimal[lengthBytes: lengthBytes + length], hexadecimal[lengthBytes + length:]
-    if len(content) < length:
-        raise Exception("missing bytes in DER parse")
+    _validateHex(hexadecimal)
+    if _depth > _maxNestingDepth:
+        raise Exception("DER nesting is too deep")
+    parsed = []
+    while hexadecimal:
+        typeByte, hexadecimal = hexadecimal[:2], hexadecimal[2:]
+        length, lengthBytes = _readLengthBytes(hexadecimal)
+        content, hexadecimal = hexadecimal[lengthBytes: lengthBytes + length], hexadecimal[lengthBytes + length:]
+        if len(content) < length:
+            raise Exception("missing bytes in DER parse")
 
-    tagData = _getTagData(typeByte)
-    if tagData["isConstructed"]:
-        content = parse(content)
+        tagData = _getTagData(typeByte)
+        if tagData["isConstructed"]:
+            content = parse(content, _depth + 1)
 
-    valueParser = {
-        DerFieldType.null: _parseNull,
-        DerFieldType.object: _parseOid,
-        DerFieldType.utcTime: _parseTime,
-        DerFieldType.integer: _parseInteger,
-        DerFieldType.printableString: _parseString,
-    }.get(tagData["type"], _parseAny)
-    return [valueParser(content)] + parse(hexadecimal)
+        valueParser = {
+            DerFieldType.null: _parseNull,
+            DerFieldType.object: _parseOid,
+            DerFieldType.utcTime: _parseTime,
+            DerFieldType.integer: _parseInteger,
+            DerFieldType.printableString: _parseString,
+        }.get(tagData["type"], _parseAny)
+        parsed.append(valueParser(content))
+    return parsed
 
 
 def _parseAny(hexadecimal):
@@ -74,16 +90,24 @@ def _parseAny(hexadecimal):
 
 
 def _parseOid(hexadecimal):
+    if not hexadecimal:
+        raise Exception("missing bytes in DER parse")
     return tuple(oidFromHex(hexadecimal))
 
 
 def _parseTime(hexadecimal):
     string = _parseString(hexadecimal)
-    return datetime.strptime(string, "%y%m%d%H%M%SZ")
+    try:
+        return datetime.strptime(string, "%y%m%d%H%M%SZ")
+    except ValueError:
+        raise Exception("invalid time in DER parse")
 
 
 def _parseString(hexadecimal):
-    return byteStringFromHex(hexadecimal).decode()
+    try:
+        return byteStringFromHex(hexadecimal).decode()
+    except UnicodeDecodeError:
+        raise Exception("invalid string in DER parse")
 
 
 def _parseNull(_content):
@@ -91,6 +115,8 @@ def _parseNull(_content):
 
 
 def _parseInteger(hexadecimal):
+    if not hexadecimal:
+        raise Exception("missing bytes in DER parse")
     integer = intFromHex(hexadecimal)
     bits = bitsFromHex(hexadecimal[0])
     if bits[0] == "0":  # negative numbers are encoded using two's complement
@@ -112,6 +138,8 @@ def _encodeInteger(number):
 
 
 def _readLengthBytes(hexadecimal):
+    if len(hexadecimal) < 2:
+        raise Exception("missing bytes in DER parse")
     lengthBytes = 2
     lengthIndicator = intFromHex(hexadecimal[0:lengthBytes])
     isShortForm = lengthIndicator < 128  # checks if first bit of byte is 1 (a.k.a. short-form)
@@ -123,6 +151,8 @@ def _readLengthBytes(hexadecimal):
     if lengthLength == 0:
         raise Exception("indefinite length encoding located in DER")
     lengthBytes += 2 * lengthLength
+    if len(hexadecimal) < lengthBytes:
+        raise Exception("missing bytes in DER parse")
     length = intFromHex(hexadecimal[2:lengthBytes]) * 2
     return length, lengthBytes
 
