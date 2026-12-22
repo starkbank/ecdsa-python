@@ -16,8 +16,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 ### Changed
 - Ecdsa.sign blinds the nonce inversion and the private key product with a fresh random factor, to mitigate timing side channels on the nonce and the key
 - Signing nonce and private key scalar multiplication now run a fixed-length Montgomery ladder, so the point operations no longer depend on the secret scalar (signing is about 5x slower)
-### Removed
-- Math.multiplyGenerator and the precomputed generator powers table
+- Math.multiplyGenerator now uses the same ladder, and its precomputed generator powers table was removed
+- Math.multiply requires a point whose order divides N (N*p at infinity), which holds on the built-in curves but not for points outside the subgroup of a curve with a cofactor registered through curve.add
 
 ## [3.0.1] - 2026-12-17
 ### Fixed

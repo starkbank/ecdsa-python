@@ -113,15 +113,16 @@ class BlindedSigningTest(TestCase):
             blindedSum = (blind * numberMessage) % N + (blindedSecret * r) % N
             self.assertEqual([(1, N - 1)], ranges, curve.name)
             self.assertEqual([blindedNonce], operands, curve.name)
+            expected = [
+                (blind, nonce),
+                (blind, secret),
+                (blind, numberMessage),
+                (blindedSecret, r),
+                (Math.inv(blindedNonce, N), blindedSum),
+            ]
             self.assertEqual(
-                sorted([
-                    (blind, nonce),
-                    (blind, secret),
-                    (blind, numberMessage),
-                    (blindedSecret, r),
-                    (Math.inv(blindedNonce, N), blindedSum),
-                ]),
-                sorted(factors),
+                sorted(sorted(pair) for pair in expected),
+                sorted(sorted(pair) for pair in factors),
                 curve.name,
             )
 
@@ -158,14 +159,29 @@ class BlindedSigningTest(TestCase):
                 Ecdsa.sign(message, privateKey)
 
     def testProductsKeepOneDigitCount(self):
-        # Factors lie in [2N, 4N): a digest value or the unreduced blinded sum can reach 2N before the shift
         for curve in curves:
-            smallest = 4 * curve.N * curve.N
-            largest = 12 * curve.N * curve.N - 1
+            N = curve.N
+            base = type(N)
+            products = []
+
+            class Factor(base):
+                def __add__(self, other):
+                    return Factor(base.__add__(self, other))
+
+                def __mul__(self, other):
+                    products.append(base.__mul__(self, other))
+                    return products[-1]
+
+                __radd__ = __add__
+                __rmul__ = __mul__
+
+            # One factor is always below N; a digest value or the unreduced blinded sum can reach 2N
+            for a in (0, N - 1):
+                for b in (0, 2 * N - 1):
+                    ecdsa._multiplyModN(Factor(a), Factor(b), N)
+
+            self.assertEqual(4, len(products), curve.name)
             # CPython stores integers in 30-bit digits, or 15-bit on some 32-bit builds; PyPy uses 63-bit digits
             for digitBits in [15, 30, 63]:
-                self.assertEqual(
-                    (smallest.bit_length() - 1) // digitBits,
-                    (largest.bit_length() - 1) // digitBits,
-                    curve.name,
-                )
+                digitCounts = set((product.bit_length() - 1) // digitBits for product in products)
+                self.assertEqual(1, len(digitCounts), curve.name)

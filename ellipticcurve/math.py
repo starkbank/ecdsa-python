@@ -54,6 +54,9 @@ class Math:
         """
         Fast way to multily point and scalar in elliptic curves
 
+        The order of p must divide N (N*p is the point at infinity): true on the built-in curves, not for points
+        outside the subgroup of a curve with a cofactor registered through curve.add.
+
         :param p: First Point to mutiply
         :param n: Scalar to mutiply
         :param N: Order of the elliptic curve
@@ -64,6 +67,11 @@ class Math:
         return cls._fromJacobian(
             cls._jacobianMultiply(cls._toJacobian(p), n, N, A, P), P
         )
+
+    @classmethod
+    def multiplyGenerator(cls, curve, n):
+        """Multiply the curve generator by the scalar n, with the same ladder as multiply."""
+        return cls.multiply(curve.G, n=n, N=curve.N, A=curve.A, P=curve.P)
 
     @classmethod
     def add(cls, p, q, A, P):

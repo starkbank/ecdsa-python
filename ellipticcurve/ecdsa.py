@@ -70,9 +70,9 @@ def _defaultHash(curve):
 
 
 def _blindedS(numberMessage, r, secret, randNum, N):
-    # s = (numberMessage + r * secret) / randNum, with the nonce and the key each scaled by a fresh random factor
-    # before any other arithmetic: the inversion and the products then run on values unrelated to both secrets,
-    # so their duration does not follow either
+    # s = (numberMessage + r * secret) / randNum, with the nonce and the key each scaled by a fresh random factor.
+    # Apart from the 2N shift in _multiplyModN, the raw secrets only meet that factor: the inversion and the later
+    # products run on values unrelated to both, so their duration does not follow either
     blind = RandomInteger.between(1, N - 1)
     blindedNonce = _multiplyModN(blind, randNum, N)
     blindedSecret = _multiplyModN(blind, secret, N)
