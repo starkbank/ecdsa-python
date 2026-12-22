@@ -86,13 +86,18 @@ class BlindedSigningTest(TestCase):
 
     def testSignatureMatchesUnblindedFormula(self):
         for curve in curves:
-            privateKey = PrivateKey(curve=curve)
-            for blind in [1, 2, curve.N - 1]:
-                with pinnedNonce(), pinnedBlind(blind, ranges=[]):
-                    nonce, numberMessage, expected = unblindedSignature(privateKey)
-                    signature = Ecdsa.sign(message, privateKey, hashfunc=sha256)
+            highS = set()
+            # Fixed secrets, so both sides of the low-s normalization run on every curve in every execution
+            for secret in range(1, 9):
+                privateKey = PrivateKey(curve=curve, secret=secret)
+                for blind in [1, 2, curve.N - 1]:
+                    with pinnedNonce(), pinnedBlind(blind, ranges=[]):
+                        nonce, numberMessage, expected = unblindedSignature(privateKey)
+                        signature = Ecdsa.sign(message, privateKey, hashfunc=sha256)
 
-                self.assertEqual(expected, (signature.r, signature.s, signature.recoveryId), curve.name)
+                    self.assertEqual(expected, (signature.r, signature.s, signature.recoveryId), curve.name)
+                highS.add(unblindedS(numberMessage, expected[0], secret, nonce, curve.N) > curve.N // 2)
+            self.assertEqual({True, False}, highS, curve.name)
 
     def testSecretsOnlyMeetTheBlind(self):
         for curve in curves:

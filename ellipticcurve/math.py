@@ -352,9 +352,8 @@ class Math:
         # change n*p), so the top bit is always set and the ladder touches
         # the point at infinity only on its first step, whatever n is.
         nBitLength = N.bit_length()
-        k = n + N
-        if k.bit_length() <= nBitLength:
-            k += N
+        # picked by index, so that choosing between one and two multiples does not branch on the scalar
+        k = (n + N, n + 2 * N)[(n + N).bit_length() <= nBitLength]
 
         # Montgomery ladder: always performs one add and one double per bit
         r0 = Point(0, 0, 1)
