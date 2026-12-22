@@ -1,5 +1,6 @@
 # coding: utf-8
 from .point import Point
+from .utils.integer import RandomInteger
 
 
 class Math:
@@ -50,73 +51,12 @@ class Math:
             R = (R * b) % prime
 
     @classmethod
-    def multiplyGenerator(cls, curve, n):
-        """
-        Fast scalar multiplication n*G using a precomputed affine table of
-        powers-of-two multiples of G and the width-2 NAF of n. Every non-zero
-        NAF digit triggers one mixed add and zero doublings, trading the ~256
-        doublings of a windowed method for ~86 adds on average — a large net
-        reduction in field multiplications for 256-bit scalars.
-
-        :param curve: Elliptic curve with generator G
-        :param n: Scalar multiplier
-        :return: Point n*G
-        """
-        if n < 0 or n >= curve.N:
-            n = n % curve.N
-        if n == 0:
-            return Point(0, 0, 0)
-
-        table = cls._generatorPowersTable(curve)
-        A, P = curve.A, curve.P
-        _add = cls._jacobianAdd
-
-        r = Point(0, 0, 1)
-        i = 0
-        k = n
-        while k > 0:
-            if k & 1:
-                digit = 2 - (k & 3)  # -1 or +1
-                k -= digit
-                g = table[i]
-                if digit == 1:
-                    r = _add(r, g, A, P)
-                else:
-                    r = _add(r, Point(g.x, P - g.y, 1), A, P)
-            k >>= 1
-            i += 1
-        return cls._fromJacobian(r, P)
-
-    @classmethod
-    def _generatorPowersTable(cls, curve):
-        """
-        Build [G, 2G, 4G, ..., 2^nBitLength * G] in affine (z=1) form, so each
-        add in multiplyGenerator hits the mixed-add fast path.
-        """
-        cached = getattr(curve, "_generatorPowersTable_", None)
-        if cached is not None:
-            return cached
-        A, P = curve.A, curve.P
-        current = Point(curve.G.x, curve.G.y, 1)
-        table = [current]
-        # NAF of an nBitLength-bit scalar can be up to nBitLength+1 digits.
-        for _ in range(curve.nBitLength):
-            doubled = cls._jacobianDouble(current, A, P)
-            if doubled.y == 0:
-                current = doubled
-            else:
-                zInv = cls.inv(doubled.z, P)
-                zInv2 = (zInv * zInv) % P
-                zInv3 = (zInv2 * zInv) % P
-                current = Point((doubled.x * zInv2) % P, (doubled.y * zInv3) % P, 1)
-            table.append(current)
-        curve._generatorPowersTable_ = table
-        return table
-
-    @classmethod
     def multiply(cls, p, n, N, A, P):
         """
         Fast way to multily point and scalar in elliptic curves
+
+        The order of p must divide N (N*p is the point at infinity): true on the built-in curves, not for points
+        outside the subgroup of a curve with a cofactor registered through curve.add.
 
         :param p: First Point to mutiply
         :param n: Scalar to mutiply
@@ -128,6 +68,11 @@ class Math:
         return cls._fromJacobian(
             cls._jacobianMultiply(cls._toJacobian(p), n, N, A, P), P
         )
+
+    @classmethod
+    def multiplyGenerator(cls, curve, n):
+        """Multiply the curve generator by the scalar n, with the same ladder as multiply."""
+        return cls.multiply(curve.G, n=n, N=curve.N, A=curve.A, P=curve.P)
 
     @classmethod
     def add(cls, p, q, A, P):
@@ -404,12 +349,21 @@ class Math:
         _add = cls._jacobianAdd
         _double = cls._jacobianDouble
 
+        # Pad n to a fixed bit length by adding multiples of N (which doesn't
+        # change n*p), so the top bit is always set and the ladder touches
+        # the point at infinity only on its first step, whatever n is.
+        nBitLength = N.bit_length()
+        # picked by index, so that choosing between one and two multiples does not branch on the scalar
+        k = (n + N, n + 2 * N)[(n + N).bit_length() <= nBitLength]
+
         # Montgomery ladder: always performs one add and one double per bit
         r0 = Point(0, 0, 1)
-        r1 = Point(p.x, p.y, p.z)
+        # random projective coordinates: same point, but the intermediate values and the final Z do not repeat
+        blind = RandomInteger.between(1, P - 1)
+        r1 = Point((p.x * blind ** 2) % P, (p.y * blind ** 3) % P, (p.z * blind) % P)
 
-        for i in range(n.bit_length() - 1, -1, -1):
-            if (n >> i) & 1 == 0:
+        for i in range(nBitLength, -1, -1):
+            if (k >> i) & 1 == 0:
                 r1 = _add(r0, r1, A, P)
                 r0 = _double(r0, A, P)
             else:

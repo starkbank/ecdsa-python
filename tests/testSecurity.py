@@ -1,10 +1,11 @@
 from unittest.case import TestCase
 from hashlib import sha256, sha512
 from ellipticcurve import Ecdsa, PrivateKey, PublicKey, Signature
-from ellipticcurve.curve import secp256k1, prime256v1
+from ellipticcurve.curve import secp256k1, prime256v1, secp384r1
 from ellipticcurve.point import Point
 from ellipticcurve.math import Math
 from ellipticcurve.utils.binary import hexFromInt
+from ellipticcurve.utils.integer import RandomInteger
 
 
 class Prime256v1PublicKeyDerivationTest(TestCase):
@@ -369,3 +370,104 @@ class Prime256v1SecurityTest(TestCase):
 
         sig = Ecdsa.sign(message, k1Key)
         self.assertFalse(Ecdsa.verify(message, sig, p256Key.publicKey()))
+
+
+class ScalarMultiplyOperationCountTest(TestCase):
+    """The scalar multiply used for secret values (nonce in sign, private key
+    in publicKey) must perform a number of point operations that does not
+    depend on the scalar, otherwise the operation count leaks the scalar's
+    weight/magnitude (the Minerva / CVE-2019-15809 class)."""
+
+    def _countOps(self, operation):
+        counts = {"add": 0, "double": 0}
+        infinityInputs = []
+        originalAdd = Math.__dict__["_jacobianAdd"]
+        originalDouble = Math.__dict__["_jacobianDouble"]
+
+        def countingAdd(cls, p, q, A, P):
+            counts["add"] += 1
+            if p.y == 0 or q.y == 0:
+                infinityInputs.append(("add", counts["add"]))
+            return originalAdd.__func__(cls, p, q, A, P)
+
+        def countingDouble(cls, p, A, P):
+            counts["double"] += 1
+            if p.y == 0:
+                infinityInputs.append(("double", counts["double"]))
+            return originalDouble.__func__(cls, p, A, P)
+
+        Math._jacobianAdd = classmethod(countingAdd)
+        Math._jacobianDouble = classmethod(countingDouble)
+        try:
+            operation()
+        finally:
+            Math._jacobianAdd = originalAdd
+            Math._jacobianDouble = originalDouble
+        return (counts["add"], counts["double"]), infinityInputs
+
+    def testOpCountIndependentOfScalar(self):
+        for curve in (secp256k1, prime256v1):
+            small, _ = self._countOps(lambda: Math.multiply(curve.G, 5, curve.N, curve.A, curve.P))
+            mid, _ = self._countOps(lambda: Math.multiply(curve.G, 2 ** 200 + 1, curve.N, curve.A, curve.P))
+            large, _ = self._countOps(lambda: Math.multiply(curve.G, curve.N - 1, curve.N, curve.A, curve.P))
+            self.assertEqual(small, mid)
+            self.assertEqual(mid, large)
+
+    def testInfinityOnlyOnFirstStep(self):
+        # n = 1, N - 2 and N - 1 are excluded: an intermediate ladder value
+        # equals N there, so the last step also sees infinity
+        for curve in (secp256k1, prime256v1):
+            for scalar in (2, 5, 2 ** 32 + 1, 2 ** 200 + 1, curve.N >> 32, curve.N - 3):
+                _, infinityInputs = self._countOps(lambda: Math.multiply(curve.G, scalar, curve.N, curve.A, curve.P))
+                self.assertEqual(infinityInputs, [("add", 1)])
+
+    def testSignRunsFixedLadder(self):
+        for curve in (secp256k1, prime256v1, secp384r1):
+            privateKey = PrivateKey(curve=curve)
+            steps = curve.N.bit_length() + 1
+            for nonce in (5, curve.N >> 10, curve.N - 3, RandomInteger.between(2, curve.N - 3)):
+                original = RandomInteger.__dict__["rfc6979"]
+                RandomInteger.rfc6979 = classmethod(lambda cls, *args: iter([nonce]))
+                try:
+                    counts, infinityInputs = self._countOps(lambda: Ecdsa.sign("message", privateKey))
+                finally:
+                    RandomInteger.rfc6979 = original
+
+                self.assertEqual((steps, steps), counts, (curve.name, nonce))
+                self.assertEqual([("add", 1)], infinityInputs, (curve.name, nonce))
+
+
+class RandomizedProjectiveCoordinatesTest(TestCase):
+    """The Z inverted at the end of the ladder must not be a function of the secret scalar alone"""
+
+    def testSameScalarInvertsDifferentZ(self):
+        inv = Math.__dict__["inv"]
+        for curve in (secp256k1, prime256v1, secp384r1):
+            operands = []
+
+            def recordingInv(cls, x, n):
+                operands.append(x)
+                return inv.__func__(cls, x, n)
+
+            Math.inv = classmethod(recordingInv)
+            try:
+                first = Math.multiplyGenerator(curve, 12345)
+                second = Math.multiplyGenerator(curve, 12345)
+            finally:
+                Math.inv = inv
+
+            self.assertEqual((first.x, first.y), (second.x, second.y), curve.name)
+            self.assertNotEqual(operands[0], operands[1], curve.name)
+
+
+class MultiplyGeneratorTest(TestCase):
+
+    def testMatchesMultiplyOfGenerator(self):
+        for curve in (secp256k1, prime256v1, secp384r1):
+            N = curve.N
+            for n in (0, 1, -1, N - 1, N, N + 7, RandomInteger.between(1, N - 1)):
+                expected = Math.multiply(curve.G, n=n, N=N, A=curve.A, P=curve.P)
+
+                point = Math.multiplyGenerator(curve, n)
+
+                self.assertEqual((expected.x, expected.y), (point.x, point.y), (curve.name, n))
