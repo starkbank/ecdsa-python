@@ -116,7 +116,8 @@ class BlindedSigningTest(TestCase):
             blindedNonce = (blind * nonce) % N
             blindedSecret = (blind * secret) % N
             blindedSum = (blind * numberMessage) % N + (blindedSecret * r) % N
-            self.assertEqual([(1, N - 1)], ranges, curve.name)
+            # the ladder also draws from [1, P-1] to randomize the projective coordinates
+            self.assertEqual([(1, N - 1)], [bounds for bounds in ranges if bounds != (1, curve.P - 1)], curve.name)
             self.assertEqual([blindedNonce], operands, curve.name)
             expected = [
                 (blind, nonce),

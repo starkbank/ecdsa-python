@@ -1,5 +1,6 @@
 # coding: utf-8
 from .point import Point
+from .utils.integer import RandomInteger
 
 
 class Math:
@@ -357,7 +358,9 @@ class Math:
 
         # Montgomery ladder: always performs one add and one double per bit
         r0 = Point(0, 0, 1)
-        r1 = Point(p.x, p.y, p.z)
+        # random projective coordinates: same point, but the intermediate values and the final Z do not repeat
+        blind = RandomInteger.between(1, P - 1)
+        r1 = Point((p.x * blind ** 2) % P, (p.y * blind ** 3) % P, (p.z * blind) % P)
 
         for i in range(nBitLength, -1, -1):
             if (k >> i) & 1 == 0:

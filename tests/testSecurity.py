@@ -437,6 +437,29 @@ class ScalarMultiplyOperationCountTest(TestCase):
                 self.assertEqual([("add", 1)], infinityInputs, (curve.name, nonce))
 
 
+class RandomizedProjectiveCoordinatesTest(TestCase):
+    """The Z inverted at the end of the ladder must not be a function of the secret scalar alone"""
+
+    def testSameScalarInvertsDifferentZ(self):
+        inv = Math.__dict__["inv"]
+        for curve in (secp256k1, prime256v1, secp384r1):
+            operands = []
+
+            def recordingInv(cls, x, n):
+                operands.append(x)
+                return inv.__func__(cls, x, n)
+
+            Math.inv = classmethod(recordingInv)
+            try:
+                first = Math.multiplyGenerator(curve, 12345)
+                second = Math.multiplyGenerator(curve, 12345)
+            finally:
+                Math.inv = inv
+
+            self.assertEqual((first.x, first.y), (second.x, second.y), curve.name)
+            self.assertNotEqual(operands[0], operands[1], curve.name)
+
+
 class MultiplyGeneratorTest(TestCase):
 
     def testMatchesMultiplyOfGenerator(self):
