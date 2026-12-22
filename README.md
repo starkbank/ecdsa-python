@@ -44,9 +44,9 @@ We ran a test on an Apple Silicon Mac with Python 3.14. The libraries were run 5
 
 | Library         |  sign  | verify |
 |-----------------|:------:|:------:|
-| [python-ecdsa]  | ~1.0ms | ~3.6ms |
-| [fast-ecdsa]    | ~1.0ms | ~1.3ms |
-| starkbank-ecdsa | ~3.2ms | ~1.7ms |
+| [python-ecdsa]  | ~0.4ms | ~1.3ms |
+| [fast-ecdsa]    | ~0.1ms | ~0.1ms |
+| starkbank-ecdsa | ~2.0ms | ~1.0ms |
 
 Our pure Python code cannot compete with C-based libraries backed by GMP's hand-tuned assembly, but it is roughly `30%` faster than the fastest pure-Python implementation on verification. Signing is slower because the secret nonce goes through a fixed-length Montgomery ladder, so its cost does not depend on the nonce.
 
